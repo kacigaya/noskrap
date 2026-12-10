@@ -56,15 +56,17 @@ test("does not warn when storage is supplied", async () => {
   const warnings = captureWarnings();
 
   try {
+    const ip = "203.0.113.78";
     await scoreRequest(new Request("https://example.test/"), {
       secret: SECRET,
       storage: new MemoryBotStorage(),
+      getClientIp: () => ip,
     });
+    assert.deepEqual(warnings.messages, []);
+    assert.equal(await getDefaultStorage().incrementCounter(`ip:${ip}:*`, 60), 1);
   } finally {
     warnings.restore();
   }
-
-  assert.deepEqual(warnings.messages, []);
 });
 
 test("scores without storage against the shared default storage", async () => {
@@ -72,7 +74,7 @@ test("scores without storage against the shared default storage", async () => {
 
   try {
     const ip = "203.0.113.77";
-    for (let i = 0; i < 60; i += 1) await getDefaultStorage().incrementCounter(`ip:${ip}:*`, 60);
+    for (let i = 0; i < 100; i += 1) await getDefaultStorage().incrementCounter(`ip:${ip}:*`, 60);
     const result = await scoreRequest(new Request("https://example.test/"), {
       secret: SECRET,
       getClientIp: () => ip,
