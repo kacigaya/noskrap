@@ -1,13 +1,10 @@
-<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+<svg width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
   <title id="title">NoSkrap logo</title>
-  <desc id="desc">A shield containing a spider crossed out by a red slash.</desc>
-  <path d="M128 10L226 42V112C226 178 184 228 128 248C72 228 30 178 30 112V42L128 10Z" fill="#101820" stroke="#2EE59D" stroke-width="10" stroke-linejoin="round"/>
-  <g stroke="#2EE59D" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M116 102L94 84L86 62M112 116L80 108L62 120M112 134L80 144L68 166M118 150L100 172L96 194"/>
-    <path d="M140 102L162 84L170 62M144 116L176 108L194 120M144 134L176 144L188 166M138 150L156 172L160 194"/>
-  </g>
-  <circle cx="128" cy="98" r="15" fill="#2EE59D"/>
-  <ellipse cx="128" cy="140" rx="24" ry="28" fill="#2EE59D"/>
-  <path d="M72 64L184 192" stroke="#101820" stroke-width="34" stroke-linecap="round"/>
-  <path d="M72 64L184 192" stroke="#FF5A5F" stroke-width="18" stroke-linecap="round"/>
+  <desc id="desc">A green shield containing a spider crossed out by a red slash.</desc>
+  <path d="M48 3.75L84.75 15.75V42C84.75 66.75 69 85.5 48 93C27 85.5 11.25 66.75 11.25 42V15.75L48 3.75Z" fill="#8FDDB8" stroke="#8FDDB8" stroke-width="3.75" stroke-linejoin="round"/>
+  <path d="M43.5 38.25L35.25 31.5L32.25 23.25M52.5 38.25L60.75 31.5L63.75 23.25M42 43.5L30 40.5L23.25 45M54 43.5L66 40.5L72.75 45M42 50.25L30 54L25.5 62.25M54 50.25L66 54L70.5 62.25M44.25 56.25L37.5 64.5L36 72.75M51.75 56.25L58.5 64.5L60 72.75" stroke="#101820" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48" cy="36.75" r="5.75" fill="#101820"/>
+  <ellipse cx="48" cy="52.5" rx="9" ry="10.5" fill="#101820"/>
+  <path d="M27 24L69 72" stroke="#8FDDB8" stroke-width="12.75" stroke-linecap="round"/>
+  <path d="M27 24L69 72" stroke="#E5484D" stroke-width="6.75" stroke-linecap="round"/>
 </svg>
