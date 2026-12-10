@@ -19,3 +19,5 @@
 
 - Redis-free production integration: `bun run test:integration:memory` and `bun run test:next15:memory`. These use a shared in-memory test backend across fixture bundles; production still needs shared storage.
 - Optional crawler verification is Node-only in `noskrap/crawlers`; do not import it into Next.js 15 Edge middleware.
+
+- `bench/` holds the NoSkrap Arena demo app (`bench/app`, Next.js 16.4.6, its own `bun.lock`) and the WebSkrap benchmark (`bench/runner`). `bun run build` in `bench/app` copies the root `dist/` into `node_modules/noskrap`, so build the root first. Profiles come from `NOSKRAP_PROFILE` (off, core, full). The benchmark runs `PYTHONPATH=~/projects/webskrap/src ~/.local/venvs/webskrap/bin/python bench/runner/run.py` on ports 3100 to 3102. Checks: `bunx tsc --noEmit`, `bun run lint`, `bun run test` in `bench/app`, and `python -m unittest test_metrics` in `bench/runner`. See `bench/README.md`.

@@ -31,6 +31,7 @@ export const NAV: NavSection[] = [
     title: "Reference",
     items: [
       { title: "API Reference", href: "/docs/api-reference" },
+      { title: "Benchmark", href: "/docs/benchmark" },
       { title: "Development", href: "/docs/development" },
     ],
   },

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getDoc, getDocSlugs } from "@/lib/docs";
 import { SITE_NAME, SOCIAL_IMAGE } from "@/lib/site";
+import { BenchmarkSection } from "@/components/benchmark-section";
 import { CodeCopy } from "@/components/code-copy";
 import { DocsPager } from "@/components/docs-pager";
 import { DocsToc } from "@/components/docs-toc";
@@ -51,6 +52,8 @@ export default async function DocPage(props: DocPageProps) {
   const doc = await getDoc(slug);
   if (!doc) notFound();
   const href = slug.length ? `/docs/${slug.join("/")}` : "/docs";
+  const benchmarkAt = href === "/docs/benchmark" ? doc.html.indexOf('<h2 id="results-at-a-glance"') : -1;
+  const sections = benchmarkAt > 0 ? [doc.html.slice(0, benchmarkAt), doc.html.slice(benchmarkAt)] : [doc.html];
 
   return (
     <>
@@ -64,10 +67,15 @@ export default async function DocPage(props: DocPageProps) {
               </div>
             </details>
           )}
-          <article
-            className="prose prose-neutral max-w-none dark:prose-invert prose-headings:scroll-mt-24 prose-headings:text-balance prose-p:text-pretty prose-pre:rounded-lg prose-pre:border prose-pre:bg-card prose-pre:p-6 prose-a:text-brand"
-            dangerouslySetInnerHTML={{ __html: doc.html }}
-          />
+          <article className="prose prose-neutral max-w-none dark:prose-invert prose-headings:scroll-mt-24 prose-headings:text-balance prose-p:text-pretty prose-pre:rounded-lg prose-pre:border prose-pre:bg-card prose-pre:p-6 prose-a:text-brand">
+            <div dangerouslySetInnerHTML={{ __html: sections[0] }} />
+            {sections.length > 1 && (
+              <>
+                <BenchmarkSection />
+                <div dangerouslySetInnerHTML={{ __html: sections[1] }} />
+              </>
+            )}
+          </article>
           <DocsPager href={href} />
         </div>
         {doc.toc.length > 1 && (

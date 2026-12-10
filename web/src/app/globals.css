@@ -220,7 +220,7 @@ code[data-theme*=" "] span {
 }
 
 /* Docs tables sit in a scroll container, so keep them from collapsing inside it. */
-.prose :where(table) {
+.prose :where(table):not(:where(.not-prose *)) {
   min-width: 32rem;
   margin-block: 0;
 }
