@@ -1,0 +1,10 @@
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">NoSkrap logo</title>
+  <desc id="desc">A green shield containing a spider crossed out by a red slash.</desc>
+  <path d="M14 2L24 5.5V13C24 19.5 19.8 24.2 14 26C8.2 24.2 4 19.5 4 13V5.5L14 2Z" fill="#8FDDB8" stroke="#8FDDB8" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M12.5 10.5L10 8.5L9.5 6M15.5 10.5L18 8.5L18.5 6M12 13L8.5 12L6.5 13.5M16 13L19.5 12L21.5 13.5M12 15.5L8.5 16.5L7 19.5M16 15.5L19.5 16.5L21 19.5" stroke="#101820" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="14" cy="10.7" r="1.7" fill="#101820"/>
+  <ellipse cx="14" cy="15.3" rx="2.6" ry="3.1" fill="#101820"/>
+  <path d="M8 7L20 21" stroke="#8FDDB8" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M8 7L20 21" stroke="#E5484D" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
