@@ -1,4 +1,4 @@
-import { type BotStorage, type VisitorState, validateVisitorState, validateWindow } from "./core.js";
+import { type BotStorage, type VisitorState, validateVisitorState, validateWindow } from "./core/index.js";
 
 // ioredis shape. Other transports use the explicit adapters below.
 export interface RedisLikeClient {

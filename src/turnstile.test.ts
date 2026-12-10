@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { MemoryBotStorage, scoreRequest } from "./core.js";
-import { createNoSkrapChallengePassHandler, createTurnstileVerifier } from "./next.js";
+import { MemoryBotStorage, scoreRequest } from "./core/index.js";
+import { createNoSkrapChallengePassHandler, createTurnstileVerifier } from "./next/index.js";
 
 const originalFetch = globalThis.fetch;
 function setFetch(implementation: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {

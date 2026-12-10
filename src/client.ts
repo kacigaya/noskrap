@@ -1,4 +1,4 @@
-import type { BotDecision } from "./core.js";
+import type { BotDecision } from "./core/index.js";
 
 export interface NoSkrapBeaconOptions {
   token: string;

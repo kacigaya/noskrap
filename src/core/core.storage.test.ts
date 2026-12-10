@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryBotStorage } from "./core.js";
+import { MemoryBotStorage, scoreRequest } from "./index.js";
+import { getDefaultStorage } from "./memory-storage.js";
 
 const SECRET = "test-secret-with-at-least-32-bytes";
 
 // The warning fires once per module instance. Importing with a unique query
-// gives each test its own copy of the module state, so these stay independent
-// of each other and of whatever the rest of the suite already triggered.
+// gives the warning tests their own copy of the module state, so they stay
+// independent of each other and of whatever the rest of the suite triggered.
 let moduleCounter = 0;
-async function freshCore(): Promise<typeof import("./core.js")> {
+async function freshStorage(): Promise<typeof import("./memory-storage.js")> {
   moduleCounter += 1;
-  return import(`./core.js?storage-warning=${moduleCounter}`);
+  return import(`./memory-storage.js?storage-warning=${moduleCounter}`);
 }
 
 function captureWarnings(): { messages: string[]; restore: () => void } {
@@ -23,13 +24,11 @@ function captureWarnings(): { messages: string[]; restore: () => void } {
 }
 
 test("warns when no storage is configured", async () => {
-  const core = await freshCore();
+  const storage = await freshStorage();
   const warnings = captureWarnings();
 
   try {
-    await core.scoreRequest(new Request("https://example.test/"), {
-      secret: SECRET,
-    });
+    storage.getDefaultStorage();
   } finally {
     warnings.restore();
   }
@@ -39,14 +38,12 @@ test("warns when no storage is configured", async () => {
 });
 
 test("warns only once across repeated calls", async () => {
-  const core = await freshCore();
+  const storage = await freshStorage();
   const warnings = captureWarnings();
 
   try {
     for (let i = 0; i < 3; i += 1) {
-      await core.scoreRequest(new Request("https://example.test/"), {
-        secret: SECRET,
-      });
+      storage.getDefaultStorage();
     }
   } finally {
     warnings.restore();
@@ -56,11 +53,10 @@ test("warns only once across repeated calls", async () => {
 });
 
 test("does not warn when storage is supplied", async () => {
-  const core = await freshCore();
   const warnings = captureWarnings();
 
   try {
-    await core.scoreRequest(new Request("https://example.test/"), {
+    await scoreRequest(new Request("https://example.test/"), {
       secret: SECRET,
       storage: new MemoryBotStorage(),
     });
@@ -69,4 +65,20 @@ test("does not warn when storage is supplied", async () => {
   }
 
   assert.deepEqual(warnings.messages, []);
+});
+
+test("scores without storage against the shared default storage", async () => {
+  const warnings = captureWarnings();
+
+  try {
+    const ip = "203.0.113.77";
+    for (let i = 0; i < 60; i += 1) await getDefaultStorage().incrementCounter(`ip:${ip}:*`, 60);
+    const result = await scoreRequest(new Request("https://example.test/"), {
+      secret: SECRET,
+      getClientIp: () => ip,
+    });
+    assert.ok(result.reasons.some(reason => reason.ruleId === "rate.routeBurst"));
+  } finally {
+    warnings.restore();
+  }
 });

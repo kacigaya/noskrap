@@ -4,7 +4,7 @@ import { createClient } from "redis";
 import { Redis as IORedis } from "ioredis";
 import { Redis as UpstashRedis } from "@upstash/redis";
 import { RedisBotStorage, adaptNodeRedis, adaptUpstashRedis } from "../src/redis";
-import { withDeadline } from "../src/deadline";
+import { withDeadline } from "../src/internal/deadline";
 
 const url = process.env.NOSKRAP_TEST_REDIS_URL;
 if (!url) throw new Error("Set NOSKRAP_TEST_REDIS_URL to disposable Redis 7+ before testing SDKs.");

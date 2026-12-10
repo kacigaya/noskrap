@@ -12,7 +12,7 @@ import {
   verifyChallengePass,
   verifyTelemetryToken,
   verifyVisitorToken,
-} from "./core.js";
+} from "./index.js";
 
 const SECRET = "test-secret-with-at-least-32-bytes";
 

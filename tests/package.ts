@@ -22,11 +22,21 @@ try {
   const files = (await new Response(list.stdout).text()).trim().split("\n");
   assert.equal(await list.exited, 0);
   for (const file of files) {
-    assert(/^package\/(dist\/[a-z-]+\.(js|d\.ts)|package\.json|README\.md|LICENSE)$/.test(file), `Unexpected package file: ${file}`);
+    assert(/^package\/(dist\/(?:[a-z-]+\/)*[a-z-]+\.(js|d\.ts)|package\.json|README\.md|LICENSE)$/.test(file), `Unexpected package file: ${file}`);
     assert(!file.includes(".test."), "Test files must not be published");
   }
   const extract = Bun.spawn(["tar", "-xzf", archive, "-C", directory], { stdout: "inherit", stderr: "inherit" });
   assert.equal(await extract.exited, 0);
+  for await (const file of new Bun.Glob("dist/**/*.js").scan({ cwd: join(directory, "package") })) {
+    const source = await Bun.file(join(directory, "package", file)).text();
+    for (const match of source.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+      const specifier = match[1] ?? match[2];
+      const allowedNode = file === "dist/crawlers.js";
+      const allowedNext = file.startsWith("dist/next/");
+      assert(!specifier.startsWith("node:") || allowedNode, `${file} must not import ${specifier}`);
+      assert(!specifier.startsWith("next") || allowedNext, `${file} must not import ${specifier}`);
+    }
+  }
   await mkdir(join(directory, "node_modules"));
   await symlink(join(directory, "package"), join(directory, "node_modules/noskrap"), "dir");
   await writeFile(join(directory, "smoke.mjs"), `

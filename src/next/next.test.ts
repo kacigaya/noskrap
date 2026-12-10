@@ -1,15 +1,15 @@
-import { NextResponse } from "../tests/next-server.js";
-import { headers, setRequestHeaders } from "../tests/next-headers.js";
+import { NextResponse } from "../../tests/next-server.js";
+import { headers, setRequestHeaders } from "../../tests/next-headers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryBotStorage, scoreRequest } from "./core.js";
+import { MemoryBotStorage, scoreRequest } from "../core/index.js";
 import {
   createNoSkrapChallengePassHandler,
   createNoSkrapProxy,
   createNoSkrapTelemetryHandler,
   getNoSkrapDecision,
   getNoSkrapPageDecision,
-} from "./next.js";
+} from "./index.js";
 
 const SECRET = "test-secret-with-at-least-32-bytes";
 
