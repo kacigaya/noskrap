@@ -1,6 +1,6 @@
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
-import { withDeadline } from "./deadline.js";
+import { withDeadline } from "./internal/deadline.js";
 
 interface CrawlerResolver {
   reverse(ip: string): Promise<string[]>;

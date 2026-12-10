@@ -1,4 +1,4 @@
-import { readBodyWithLimit } from "./request-body.js";
+import { readBodyWithLimit } from "./internal/request-body.js";
 
 export interface TurnstileVerifierOptions {
   secretKey: string;

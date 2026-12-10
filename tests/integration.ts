@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/prom
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { RedisClient } from "bun";
-import { MemoryBotStorage, type BotStorage } from "../src/core";
+import { MemoryBotStorage, type BotStorage } from "../src/core/index.js";
 import { RedisBotStorage } from "../src/redis";
 
 const redisUrl = process.env.NOSKRAP_TEST_REDIS_URL;

@@ -3,7 +3,7 @@ import {
   type NoSkrapConfig,
   signVisitorToken,
   verifyVisitorToken,
-} from "./core.js";
+} from "../core/index.js";
 
 export const CONTEXT_HEADER = "x-noskrap-context";
 const CONTEXT_TTL_MS = 30_000;

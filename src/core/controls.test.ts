@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryBotStorage, recordTelemetry, scoreRequest, signVisitorToken, validateConfig } from "./core.js";
+import { MemoryBotStorage, recordTelemetry, scoreRequest, signVisitorToken, validateConfig } from "./index.js";
 
 const secret = "controls-test-secret-at-least-32-bytes";
 
