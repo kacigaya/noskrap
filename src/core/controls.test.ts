@@ -39,7 +39,7 @@ test("unattended page tracking respects disabled rules and does not allocate coo
   assert.equal((await scoreRequest(request, config)).scoringAvailable, true);
   request.headers.set("cookie", `noskrap_visitor=${await signVisitorToken({ id: "reader" }, secret)}`);
   assert.equal((await scoreRequest(request, { ...config, rules: [...config.rules,
-    { id: "behavior.noPageInteraction", enabled: false }] })).scoringAvailable, true);
+    { id: "behavior.noPageInteraction", enabled: false }, { id: "behavior.noTelemetry", enabled: false }] })).scoringAvailable, true);
 });
 
 test("custom signals receive cancellation, follow rules, and cap the total score", async () => {
@@ -123,4 +123,72 @@ test("new control options reject invalid limits at setup", () => {
   }
   assert.throws(() => validateConfig({ secret, signalsTimeoutMs: 0 }), /signalsTimeoutMs/);
   assert.throws(() => validateConfig({ secret, crawlerTimeoutMs: 0 }), /crawlerTimeoutMs/);
+});
+
+test("repeated observe decisions escalate per visitor and per trusted IP within a window", async () => {
+  let now = 0;
+  const storage = new MemoryBotStorage(() => now);
+  const config = { secret, storage, now: () => now };
+  const cookie = `noskrap_visitor=${await signVisitorToken({ id: "repeat" }, secret)}`;
+  const curl = (headers: Record<string, string> = {}) => new Request("https://example.test/", { headers: { "user-agent": "curl/8", ...headers } });
+  const scores = [];
+  for (let index = 0; index < 6; index += 1) scores.push((await scoreRequest(curl({ cookie }), config)).score);
+  assert.deepEqual(scores, [30, 30, 30, 30, 30, 60]);
+  assert.equal((await scoreRequest(new Request("https://example.test/", { headers: { cookie } }), config)).score, 0);
+  now = 30 * 60 * 1000;
+  assert.equal((await scoreRequest(curl({ cookie }), config)).score, 30);
+  const ipConfig = { ...config, getClientIp: () => "203.0.113.5", rules: [{ id: "rate.routeBurst", enabled: false }, { id: "behavior.cookieChurn", enabled: false }] };
+  const ipScores = [];
+  for (let index = 0; index < 21; index += 1) ipScores.push((await scoreRequest(curl(), ipConfig)).score);
+  assert.equal(ipScores[19], 30);
+  assert.equal(ipScores[20], 60);
+  const disabled = { ...config, rules: [{ id: "behavior.repeatedObserve", enabled: false }],
+    storage: { getVisitor: async () => null, setVisitor: async () => {}, incrementCounter: async () => { throw new Error("unexpected count"); } } };
+  assert.deepEqual((await scoreRequest(curl({ cookie }), disabled)).reasons, [{ ruleId: "browser.automationUa", score: 30 }]);
+  const failing = await scoreRequest(curl({ cookie }), { ...config, storage: { getVisitor: async () => null, setVisitor: async () => {},
+    incrementCounter: async () => { throw new Error("offline"); } } });
+  assert.equal(failing.scoringAvailable, false);
+  assert.equal(failing.score, 30);
+});
+
+test("never-tracked visitors gain noTelemetry, and with repeated observes reach challenge", async () => {
+  let now = 0;
+  const storage = new MemoryBotStorage(() => now);
+  const config = { secret, storage, now: () => now, protectedRoutes: ["/products"], maxPageViewsWithoutInteraction: 2 };
+  const page = async (id: string) => new Request("https://example.test/products/1", {
+    headers: { cookie: `noskrap_visitor=${await signVisitorToken({ id }, secret)}`, accept: "text/html", "accept-language": "en", "user-agent": "Mozilla/5.0" } });
+  const ids = async (id: string) => (await scoreRequest(await page(id), config)).reasons.map(reason => reason.ruleId);
+  assert.deepEqual(await ids("never"), []);
+  assert.deepEqual(await ids("never"), []);
+  assert.deepEqual(await ids("never"), ["behavior.noPageInteraction", "behavior.noTelemetry"]);
+  const scores = [];
+  for (let index = 0; index < 6; index += 1) scores.push((await scoreRequest(await page("never"), config)).score);
+  assert.deepEqual(scores, [50, 50, 50, 50, 80, 80]);
+  await recordTelemetry(await page("idle"), config, { interacted: true });
+  await recordTelemetry(await page("expired"), config, { interacted: true });
+  now = 60 * 60 * 1000;
+  for (let index = 0; index < 2; index += 1) await ids("idle");
+  assert.deepEqual(await ids("idle"), ["behavior.noPageInteraction"]);
+  now = 26 * 60 * 60 * 1000;
+  for (let index = 0; index < 2; index += 1) await ids("expired");
+  assert.deepEqual(await ids("expired"), ["behavior.noPageInteraction", "behavior.noTelemetry"]);
+  const disabled = { ...config, rules: [{ id: "behavior.noTelemetry", enabled: false }] };
+  for (let index = 0; index < 2; index += 1) await scoreRequest(await page("off"), disabled);
+  assert.deepEqual((await scoreRequest(await page("off"), disabled)).reasons.map(reason => reason.ruleId), ["behavior.noPageInteraction"]);
+});
+
+test("prefetches use separate route counters with higher limits", async () => {
+  const storage = new MemoryBotStorage(() => 1000);
+  const config = { secret, storage, rules: [{ id: "behavior.repeatedObserve", enabled: false }] };
+  const cookie = `noskrap_visitor=${await signVisitorToken({ id: "prefetcher" }, secret)}`;
+  const burst = async (headers: Record<string, string>) =>
+    (await scoreRequest(new Request("https://example.test/products", { headers: { cookie, ...headers } }), config)).reasons.map(reason => reason.ruleId);
+  let last: string[] = [];
+  for (let index = 0; index < 120; index += 1) last = await burst({ "next-router-prefetch": "1" });
+  assert.deepEqual(last, []);
+  assert.deepEqual(await burst({ "next-router-segment-prefetch": "/_tree" }), ["rate.routeBurst"]);
+  assert.deepEqual(await burst({ "sec-purpose": "prefetch" }), ["rate.routeBurst"]);
+  for (let index = 0; index < 30; index += 1) last = await burst({});
+  assert.deepEqual(last, []);
+  assert.deepEqual(await burst({}), ["rate.routeBurst"]);
 });

@@ -21,3 +21,7 @@
 - Optional crawler verification is Node-only in `noskrap/crawlers`; do not import it into Next.js 15 Edge middleware.
 
 - `bench/` holds the NoSkrap Arena demo app (`bench/app`, Next.js 16.4.6, its own `bun.lock`) and the WebSkrap benchmark (`bench/runner`). `bun run build` in `bench/app` copies the root `dist/` into `node_modules/noskrap`, so build the root first. Profiles come from `NOSKRAP_PROFILE` (off, core, full). The benchmark runs `PYTHONPATH=~/projects/webskrap/src ~/.local/venvs/webskrap/bin/python bench/runner/run.py` on ports 3100 to 3102. Checks: `bunx tsc --noEmit`, `bun run lint`, `bun run test` in `bench/app`, and `python -m unittest test_metrics` in `bench/runner`. See `bench/README.md`.
+
+- Next.js may stop `next build` under coding agents with a `SecurityFatalError` upgrade nudge when the installed version has an advisory. A retry in the same project directory within 5 minutes passes (`check:web`, `bench/app`), but `test:integration` and `test:next15` build in a new temp fixture each run and stay blocked until Next.js is upgraded.
+- Docker needs `sudo -n docker` on this host. Start the test Redis with `sudo -n docker run -d --rm --name noskrap-test-redis -p 127.0.0.1:6379:6379 redis:7.4`.
+- A full 3-rep benchmark run takes more than 2 hours. Use `--resume` to finish an interrupted run.

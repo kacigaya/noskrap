@@ -1,7 +1,7 @@
 import { BotStorageError } from "./types.js";
 import type { BotDecision, BotReason, BotResult, NoSkrapConfig } from "./types.js";
-import { DEFAULT_THRESHOLDS, HEAVY_BURST_FACTOR, INTERACTION_TTL_MS, IP_BURST_LIMIT, NEW_VISITOR_LIMIT, RATE_WINDOW_SECONDS, VISITOR_BURST_LIMIT, VISITOR_COOKIE, isCustomReason, validateConfig } from "./config.js";
-import { AUTOMATION_UA, claimedBrowser, hasVendorBrand, isHtmlNavigation, isPreflight, isTrustworthyOrigin, isUnsafeMethod, sendsClientHints } from "./signals.js";
+import { DEFAULT_THRESHOLDS, HEAVY_BURST_FACTOR, INTERACTION_TTL_MS, IP_BURST_LIMIT, NEW_VISITOR_LIMIT, PREFETCH_BURST_FACTOR, RATE_WINDOW_SECONDS, REPEATED_OBSERVE_IP_LIMIT, REPEATED_OBSERVE_LIMIT, REPEATED_OBSERVE_WINDOW_SECONDS, VISITOR_BURST_LIMIT, VISITOR_COOKIE, isCustomReason, validateConfig } from "./config.js";
+import { AUTOMATION_UA, claimedBrowser, hasVendorBrand, isHtmlNavigation, isPreflight, isPrefetch, isTrustworthyOrigin, isUnsafeMethod, sendsClientHints } from "./signals.js";
 import { verifyChallengePass, verifyVisitorCookie, visitorHeaders } from "./tokens.js";
 import { getDefaultStorage } from "./memory-storage.js";
 import { createId } from "../internal/crypto.js";
@@ -101,20 +101,26 @@ export async function scoreRequest(
   const interactionEnabled = ruleScore(config, "behavior.noRecentInteraction", 30) > 0;
   const churnEnabled = ruleScore(config, "behavior.cookieChurn", 20) > 0;
   const countNewVisitor = churnEnabled && !tokenPayload && !preflight;
-  const pageEnabled = config.maxPageViewsWithoutInteraction !== undefined &&
-    ruleScore(config, "behavior.noPageInteraction", 30) > 0 && isProtected && isHtmlNavigation(request);
-  const ip = rateEnabled || countNewVisitor
+  const pageTracked = tokenPayload !== null && config.maxPageViewsWithoutInteraction !== undefined &&
+    isProtected && isHtmlNavigation(request);
+  const pageEnabled = pageTracked && ruleScore(config, "behavior.noPageInteraction", 30) > 0;
+  const telemetryEnabled = pageTracked && ruleScore(config, "behavior.noTelemetry", 20) > 0;
+  const repeatEnabled = ruleScore(config, "behavior.repeatedObserve", 30) > 0;
+  const ip = rateEnabled || countNewVisitor || repeatEnabled
     ? config.getClientIp?.(request)?.trim() : undefined;
   const routeKey = protectedRoute ?? "*";
+  const prefetch = isPrefetch(request);
+  const rateScope = prefetch ? "prefetch:" : "";
+  const burstScale = prefetch ? PREFETCH_BURST_FACTOR : 1;
   let scoringAvailable = true;
   try {
     const [existing, ipCount, visitorCount, newVisitorCount] = await storageOperation(
       signal => Promise.all([
-        tokenPayload && ((interactionEnabled && isProtected && isUnsafeMethod(request.method)) || pageEnabled)
+        tokenPayload && ((interactionEnabled && isProtected && isUnsafeMethod(request.method)) || pageEnabled || telemetryEnabled)
           ? storage.getVisitor(visitorId, signal)
           : Promise.resolve(null),
-        rateEnabled && ip ? storage.incrementCounter(`ip:${ip}:${routeKey}`, RATE_WINDOW_SECONDS, signal) : Promise.resolve(0),
-        rateEnabled && tokenPayload ? storage.incrementCounter(`visitor:${visitorId}:${routeKey}`, RATE_WINDOW_SECONDS, signal) : Promise.resolve(0),
+        rateEnabled && ip ? storage.incrementCounter(`${rateScope}ip:${ip}:${routeKey}`, RATE_WINDOW_SECONDS, signal) : Promise.resolve(0),
+        rateEnabled && tokenPayload ? storage.incrementCounter(`${rateScope}visitor:${visitorId}:${routeKey}`, RATE_WINDOW_SECONDS, signal) : Promise.resolve(0),
         // A client that drops its cookie restarts the per-visitor counter, so
         // count fresh visitor IDs per IP across all routes instead.
         countNewVisitor && ip ? storage.incrementCounter(`new:${ip}`, RATE_WINDOW_SECONDS, signal) : Promise.resolve(0),
@@ -129,18 +135,24 @@ export async function scoreRequest(
     ) {
       addReason("behavior.noRecentInteraction", 30);
     }
-    if (pageEnabled && tokenPayload && noInteraction) {
-      const views = await storageOperation(signal => storage.incrementCounter(
-        `unattended:${visitorId}:${interaction ?? "none"}:${routeKey}`, INTERACTION_TTL_MS / 1000, signal,
-      ), config, request.signal);
+    const countViews = pageEnabled && noInteraction;
+    const countUntracked = telemetryEnabled && interaction === undefined;
+    if (countViews || countUntracked) {
+      const [views, untrackedViews] = await storageOperation(signal => Promise.all([
+        countViews ? storage.incrementCounter(
+          `unattended:${visitorId}:${interaction ?? "none"}:${routeKey}`, INTERACTION_TTL_MS / 1000, signal,
+        ) : Promise.resolve(0),
+        countUntracked ? storage.incrementCounter(`untracked:${visitorId}`, INTERACTION_TTL_MS / 1000, signal) : Promise.resolve(0),
+      ]), config, request.signal);
       if (views > config.maxPageViewsWithoutInteraction!) addReason("behavior.noPageInteraction", 30);
+      if (untrackedViews > config.maxPageViewsWithoutInteraction!) addReason("behavior.noTelemetry", 20);
     }
-    if (ipCount > IP_BURST_LIMIT || visitorCount > VISITOR_BURST_LIMIT) {
+    if (ipCount > IP_BURST_LIMIT * burstScale || visitorCount > VISITOR_BURST_LIMIT * burstScale) {
       addReason("rate.routeBurst", 35);
     }
     if (
-      ipCount > IP_BURST_LIMIT * HEAVY_BURST_FACTOR ||
-      visitorCount > VISITOR_BURST_LIMIT * HEAVY_BURST_FACTOR
+      ipCount > IP_BURST_LIMIT * burstScale * HEAVY_BURST_FACTOR ||
+      visitorCount > VISITOR_BURST_LIMIT * burstScale * HEAVY_BURST_FACTOR
     ) {
       addReason("rate.heavyBurst", 30);
     }
@@ -166,10 +178,23 @@ export async function scoreRequest(
     }
   }
 
-  const score = Math.min(
-    100,
-    reasons.reduce((sum, reason) => sum + reason.score, 0),
-  );
+  const total = () => Math.min(100, reasons.reduce((sum, reason) => sum + reason.score, 0));
+  if (repeatEnabled && scoringAvailable && (tokenPayload || ip) && total() > 0 &&
+    decisionForScore(total(), thresholds) !== "allow") {
+    try {
+      const [visitorObserved, ipObserved] = await storageOperation(signal => Promise.all([
+        tokenPayload ? storage.incrementCounter(`observed:${visitorId}`, REPEATED_OBSERVE_WINDOW_SECONDS, signal) : Promise.resolve(0),
+        ip ? storage.incrementCounter(`observed-ip:${ip}`, REPEATED_OBSERVE_WINDOW_SECONDS, signal) : Promise.resolve(0),
+      ]), config, request.signal);
+      if (visitorObserved > REPEATED_OBSERVE_LIMIT || ipObserved > REPEATED_OBSERVE_IP_LIMIT) {
+        addReason("behavior.repeatedObserve", 30);
+      }
+    } catch (error) {
+      if (!(error instanceof BotStorageError)) throw error;
+      scoringAvailable = false;
+    }
+  }
+  const score = total();
   const responseHeaders = await visitorHeaders(visitorId, config.secret);
   const decision = decisionForScore(score, thresholds);
   const challengePassed =

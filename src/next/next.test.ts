@@ -2,7 +2,7 @@ import { NextResponse } from "../../tests/next-server.js";
 import { headers, setRequestHeaders } from "../../tests/next-headers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryBotStorage, scoreRequest } from "../core/index.js";
+import { MemoryBotStorage, scoreRequest, signVisitorToken } from "../core/index.js";
 import {
   createNoSkrapChallengePassHandler,
   createNoSkrapProxy,
@@ -615,7 +615,7 @@ test("rewrites score and bind the destination without a second increment", async
   const result = await getNoSkrapDecision(forwardedRequest(rewritten, secondPass), config);
   assert.equal(observations, 1);
   assert.equal(result.reasons.some(reason => reason.ruleId === "behavior.noRecentInteraction"), true);
-  assert.equal(increments, 2); // IP route and new-visitor counters, once each
+  assert.equal(increments, 3); // IP route, new-visitor and observed-IP counters, once each
   const { readContext } = await import("./context.js");
   assert.equal(await readContext(forwarded, config), null);
   assert.equal(await readContext(new Request("https://example.test/unrelated", { method: "POST", headers: forwarded.headers }), config), null);
@@ -636,4 +636,36 @@ test("configured context lifetime supports delayed handlers and remains bounded"
   now += 29_000;
   assert.equal(await readContext(forwarded, config), null);
   assert.throws(() => createNoSkrapProxy({ ...config, contextTtlMs: 300_001 }), new RegExp("300000"));
+});
+
+test("challenge passes are limited per visitor and per trusted IP each hour", async () => {
+  let now = 0;
+  let ip = "203.0.113.4";
+  const config = { secret: SECRET, storage: new MemoryBotStorage(() => now), getClientIp: () => ip,
+    challengePassLimits: { visitor: 2, ip: 4 }, verifyChallenge: () => true };
+  const handler = createNoSkrapChallengePassHandler(config);
+  const pass = async (id: string) => handler(new Request("https://example.test/api/noskrap/challenge-pass", {
+    method: "POST", headers: { cookie: `noskrap_visitor=${await signVisitorToken({ id }, SECRET)}` },
+  }));
+  assert.equal((await pass("a")).status, 200);
+  assert.equal((await pass("a")).status, 200);
+  const limited = await pass("a");
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.has("set-cookie"), false);
+  assert.equal((await pass("b")).status, 200);
+  assert.equal((await pass("c")).status, 429);
+  ip = "203.0.113.5";
+  assert.equal((await pass("c")).status, 200);
+  now = 2 * 60 * 60 * 1000;
+  assert.equal((await pass("a")).status, 200);
+  const offline = createNoSkrapChallengePassHandler({ ...config, storage: { getVisitor: async () => null,
+    setVisitor: async () => {}, incrementCounter: async () => { throw new Error("offline"); } } });
+  const failed = await offline(new Request("https://example.test/api/noskrap/challenge-pass", {
+    method: "POST", headers: { cookie: `noskrap_visitor=${await signVisitorToken({ id: "d" }, SECRET)}` },
+  }));
+  assert.equal(failed.status, 503);
+  assert.equal(failed.headers.has("set-cookie"), false);
+  for (const limits of [{ visitor: 0 }, { ip: 1.5 }, { visitor: Infinity }]) {
+    assert.throws(() => createNoSkrapChallengePassHandler({ ...config, challengePassLimits: limits }), /challengePassLimits/);
+  }
 });

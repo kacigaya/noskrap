@@ -1,5 +1,5 @@
 import type { NoSkrapConfig, TelemetryPayload, TelemetryResult } from "./types.js";
-import { INTERACTION_TTL_MS, VISITOR_COOKIE, validateConfig } from "./config.js";
+import { INTERACTION_MEMORY_SECONDS, INTERACTION_TTL_MS, VISITOR_COOKIE, validateConfig } from "./config.js";
 import { verifyVisitorCookie, visitorHeaders } from "./tokens.js";
 import { getDefaultStorage } from "./memory-storage.js";
 import { storageOperation } from "./score.js";
@@ -22,8 +22,7 @@ export async function recordTelemetry(
     await storageOperation(signal => storage.setVisitor(
       visitorId,
       { id: visitorId, lastSeen: now, lastInteractionAt: now },
-      // Keep the page-counter generation until both sliding buckets have expired.
-      INTERACTION_TTL_MS / 1000 * (config.maxPageViewsWithoutInteraction === undefined ? 1 : 2), signal,
+      config.maxPageViewsWithoutInteraction === undefined ? INTERACTION_TTL_MS / 1000 : INTERACTION_MEMORY_SECONDS, signal,
     ), config, request.signal);
   }
   return { visitorId, headers: await visitorHeaders(visitorId, config.secret) };

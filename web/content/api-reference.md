@@ -10,7 +10,7 @@ NoSkrap exports five entrypoints.
 | `getNoSkrapDecision(request, config)` | Reuses verified proxy context, otherwise scores directly. |
 | `getNoSkrapPageDecision(pathname, config)` | Reads a signed proxy decision in a Server Component. Throws if context is missing, expired, or mismatched. Never scores again. |
 | `createNoSkrapTelemetryHandler(config)` | Requires `verifyTelemetry(request, payload, rawBody)`. |
-| `createNoSkrapChallengePassHandler(config)` | Requires `verifyChallenge(request, signal)`. Accepts POST only. |
+| `createNoSkrapChallengePassHandler(config)` | Requires `verifyChallenge(request, signal)`. Accepts POST only. Optional `challengePassLimits` (default `{ visitor: 10, ip: 60 }` per hour) returns 429 above the limit. |
 | `createTurnstileVerifier(options)` | Creates a challenge verifier using `secretKey`, required `expectedHostname`, and optional `expectedAction`. Accepts JSON `{ token }`. |
 
 ## `noskrap/core`
@@ -65,9 +65,9 @@ can evict the oldest inserted live record. Losing interaction state can cause
 false positives; losing counters weakens rate limits.
 
 Only verified `interacted: true` telemetry creates an interaction record, with
-a 10-minute TTL. When page-view tracking is enabled, the record stays for 20
-minutes to reset both page-counter buckets. Interaction still counts for only
-10 minutes. False telemetry does not erase or refresh it. Scoring no longer
+a 10-minute TTL. When page-view tracking is enabled, the record stays for 24
+hours so `behavior.noTelemetry` can tell idle visitors from visitors that never
+interacted. Interaction still counts as recent for only 10 minutes. False telemetry does not erase or refresh it. Scoring no longer
 creates 30-day visitor records. Signed visitor cookies still last 30 days;
 a cookie-less request gets an IP counter only when a trusted IP resolver is
 configured, and no visitor counter until it returns a valid cookie.
@@ -156,13 +156,29 @@ interface NoSkrapConfig {
 }
 ```
 
+`getClientIp` must return an address that the client cannot choose. Next.js
+sets `x-forwarded-for` only when the request does not already carry one
+(`req.headers['x-forwarded-for'] ??= originalRequest?.socket?.remoteAddress`). Without a trusted
+proxy that replaces the header, a client can send any value and get a fresh
+IP bucket for every request. See
+[Client IP](/docs/user-guide/next-proxy#client-ip).
+
 Secrets need at least 32 characters. Proxy configuration also accepts exact
 `recoveryRoutes`, `rewrite(request)`, `onDecisionTimeoutMs` and
 `onDecision(result, request, signal)`. The observation omits visitor
 IDs and cookies and includes `scoringAvailable`.
 
+Challenge-pass handlers also accept
+`challengePassLimits: { visitor?: number; ip?: number }`, the number of passes
+per visitor and per trusted IP in a sliding hour. The defaults are 10 and 60.
+The IP limit applies only with `getClientIp`. A request above either limit
+returns 429 with `retry-after: 3600` and no pass. Counter storage failures return
+503. Every successful verification counts, including ones refused with 429.
+
 Storage calls in each batch run concurrently with a 1,000 ms deadline by default.
 Optional page-view tracking uses a second batch after reading interaction state.
+`behavior.repeatedObserve` uses a last batch only for requests that already
+score at `observe` or higher.
 Failure leaves header-derived rules intact and marks `scoringAvailable: false`;
 it does not fabricate storage-dependent reasons. The proxy defaults to opening
 in observe mode and returning 503 in enforce mode. Set `storageFailureMode`
@@ -250,9 +266,11 @@ Default bands are 0–29 allow, 30–59 observe, 60–84 challenge and 85–100 
 | `behavior.noCookieContinuity` | 15 | Protected request without a valid visitor cookie. |
 | `behavior.noRecentInteraction` | 30 | Protected write without telemetry in the last 10 minutes. |
 | `behavior.noPageInteraction` | 30 | More than `maxPageViewsWithoutInteraction` protected HTML GETs without recent interaction. Disabled unless configured. |
-| `rate.routeBurst` | 35 | More than 60 requests per trusted IP or 30 per visitor in one window. |
+| `behavior.noTelemetry` | 20 | More than `maxPageViewsWithoutInteraction` protected HTML GETs across all protected routes in 10 minutes from a visitor with no recorded interaction in the last 24 hours. Disabled unless `maxPageViewsWithoutInteraction` is configured. |
+| `rate.routeBurst` | 35 | More than 60 requests per trusted IP or 30 per visitor in one window. Link prefetches use separate counters with four times these limits. |
 | `behavior.cookieChurn` | 20 | More than 20 requests without a valid visitor cookie from one trusted IP in one window. Catches clients that drop cookies to reset the visitor counter. Needs `getClientIp`. |
 | `rate.heavyBurst` | 30 | Three times the `rate.routeBurst` limits. Adds to it, so a heavy burst alone reaches the challenge band. |
+| `behavior.repeatedObserve` | 30 | The request already scores at `observe` or higher, and the same visitor had more than 5 such decisions, or the same trusted IP more than 20, in 10 minutes. Adds to the other reasons, so a visitor that stays at `observe` reaches the challenge band. |
 
 Browsers send fetch metadata and Client Hints only to HTTPS and localhost
 origins. The two `missing*` header rules run only when the request URL is
@@ -260,6 +278,21 @@ HTTPS or localhost. Declared crawlers, such as search engine bots, can match
 `headers.missingFetchMetadata`. Disable or rescore the rule if you must keep
 their score low. Disabling `rate.routeBurst` also stops `rate.heavyBurst`,
 because no counters are kept.
+
+`behavior.repeatedObserve` is evaluated after every other rule, including
+custom signals. It counts the decision before a challenge pass, so a visitor
+with a valid pass keeps counting. Requests below the observe threshold never
+read or write its counters, so it adds no storage call for low-risk traffic. A
+human on a shared IP is affected only when their own request already scores at
+`observe`.
+
+Link prefetches are requests with `next-router-prefetch: 1`,
+`next-router-segment-prefetch`, or `prefetch` in `sec-purpose` or `purpose`.
+Next.js `<Link>` prefetches every visible link, so a person browsing a list can
+send several prefetches per page view. They use separate `prefetch:` route
+counters with four times the normal limits instead of an exemption, because
+clients control these headers. A scraper that adds the headers gets at most
+that larger budget, plus the normal budget for requests without them.
 
 Children share the longest matching protected-route bucket; unprotected paths
 share `*`. `/` matches every path. Trailing slashes are ignored, while sibling
@@ -274,6 +307,17 @@ rules: [
   { id: "headers.uaClientHintsMismatch", enabled: false },
 ]
 ```
+
+## Behavior changes after 0.7.0
+
+- `behavior.repeatedObserve` adds 30 points by default. Visitors that stayed at
+  `observe` on every request can now reach `challenge`. Run in observe mode
+  first, or rescore or disable the rule with `rules`.
+- `behavior.noTelemetry` adds 20 points when `maxPageViewsWithoutInteraction`
+  is set. Interaction state then lives 24 hours in storage.
+- Link prefetches no longer count toward the normal `rate.routeBurst` counters.
+- `createNoSkrapChallengePassHandler` limits passes to 10 per visitor and 60 per
+  trusted IP per hour by default. Set `challengePassLimits` to change this.
 
 ## Migration to 0.6.0
 
@@ -337,6 +381,18 @@ Add the client beacon and telemetry handler before enabling this rule. Recent
 verified interaction stops the count. After interaction becomes stale, a new
 counter starts. Keep the same config in the proxy and telemetry handler.
 Disabling `behavior.noPageInteraction` stops its storage reads and writes.
+
+The same option enables `behavior.noTelemetry`. It separates clients that never
+run the beacon, such as HTTP libraries and browsers without JavaScript, from
+idle visitors who interacted earlier. With this option, the telemetry handler
+keeps interaction state for 24 hours instead of 10 minutes. A visitor without
+recorded interaction in that time gets 20 more points after more than the
+configured number of protected page views. Together with
+`behavior.noPageInteraction` that is 50, an `observe` decision. After more than
+five such decisions, `behavior.repeatedObserve` adds 30 and the visitor reaches
+the challenge band. A single page view never does. Disable
+`behavior.noTelemetry` and `behavior.noPageInteraction` to stop all page-view
+storage reads and writes.
 Visitors that discard cookies do not get per-visitor page counters; trusted-IP
 rate and cookie-churn rules cover that traffic.
 

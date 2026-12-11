@@ -232,7 +232,7 @@ describe("scoring", () => {
     const storage = new MemoryBotStorage(() => 1000);
     const config = {
       secret: SECRET, storage, getClientIp: () => "203.0.113.9",
-      rules: [{ id: "behavior.cookieChurn", enabled: false }],
+      rules: [{ id: "behavior.cookieChurn", enabled: false }, { id: "behavior.repeatedObserve", enabled: false }],
     };
     const scores: number[] = [];
     for (let index = 0; index < 181; index += 1) {
@@ -671,7 +671,7 @@ test("interaction boundaries and longest protected route buckets", async () => {
   const keys: string[] = [];
   storage.incrementCounter = async key => { keys.push(key); return 1; };
   await scoreRequest(request, config);
-  assert.deepEqual(keys, ["visitor:v_boundaries:/api"]);
+  assert.deepEqual(keys, ["visitor:v_boundaries:/api", "observed:v_boundaries"]);
 });
 
 test("disabled storage rules do not depend on backing services", async () => {

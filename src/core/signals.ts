@@ -61,6 +61,12 @@ export function hasVendorBrand(header: string): boolean {
     brand !== "Chromium" && !/^Not.?A.?Brand$/i.test(brand));
 }
 
+export function isPrefetch(request: Request): boolean {
+  const headers = request.headers;
+  return headers.get("next-router-prefetch") === "1" || headers.has("next-router-segment-prefetch") ||
+    /prefetch/i.test(headers.get("sec-purpose") ?? headers.get("purpose") ?? "");
+}
+
 export function isUnsafeMethod(method: string): boolean {
   return !["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase());
 }

@@ -30,5 +30,6 @@ export interface NoSkrapTelemetryConfig extends NoSkrapConfig {
 
 export interface NoSkrapChallengePassConfig extends NoSkrapConfig {
   verificationTimeoutMs?: number;
+  challengePassLimits?: { visitor?: number; ip?: number };
   verifyChallenge: (request: Request, signal: AbortSignal) => boolean | Promise<boolean>;
 }

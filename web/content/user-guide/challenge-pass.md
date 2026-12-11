@@ -57,7 +57,28 @@ Invalid, expired, or reused tokens return 401. Network errors, provider errors,
 and the handler's verification timeout return 503. Neither response issues a
 pass. Reset the widget to get a fresh token before retrying. The handler's
 `verificationTimeoutMs` defaults to 5,000 ms and cancels the provider request.
-Apply abuse limits to this public route in your app.
+
+## Pass limits
+
+A pass is cheap for browser automation that can solve your challenge. The
+handler limits verified passes per visitor and per trusted client IP in a
+sliding hour:
+
+```ts
+export const POST = createNoSkrapChallengePassHandler({
+  ...noSkrapConfig,
+  challengePassLimits: { visitor: 10, ip: 60 },
+  verifyChallenge: (request, signal) => verifyYourCaptcha(request, signal),
+});
+```
+
+These are the defaults. The IP limit needs `getClientIp`. Above either limit the
+handler returns 429 with `retry-after: 3600` and does not issue a pass. Counter
+storage failures return 503. A pass lasts 10 minutes, so a visitor who stays in
+the challenge band needs at most six passes per hour. The IP limit is higher
+because offices and mobile networks share addresses. The limit counts only
+verified proofs; add your own limit for failed attempts if your verifier is
+expensive.
 
 ## Custom verifier
 

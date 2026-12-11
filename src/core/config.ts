@@ -14,8 +14,15 @@ export const HEAVY_BURST_FACTOR = 3;
 // New visitors per trusted IP per window. Shared NATs see many first visits,
 // so the limit stays well above what one household or office produces.
 export const NEW_VISITOR_LIMIT = 20;
+export const PREFETCH_BURST_FACTOR = 4;
+export const REPEATED_OBSERVE_WINDOW_SECONDS = 10 * 60;
+export const REPEATED_OBSERVE_LIMIT = 5;
+export const REPEATED_OBSERVE_IP_LIMIT = 20;
+export const CHALLENGE_PASS_WINDOW_SECONDS = 60 * 60;
+export const DEFAULT_CHALLENGE_PASS_LIMITS = { visitor: 10, ip: 60 };
 
 export const INTERACTION_TTL_MS = 10 * 60 * 1000;
+export const INTERACTION_MEMORY_SECONDS = 24 * 60 * 60;
 const MIN_SECRET_LENGTH = 32;
 // Layouts stay mounted across client navigation, so a beacon can hold its
 // token for hours. The token is visitor-bound and a scraper can fetch a fresh
