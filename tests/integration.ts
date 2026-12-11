@@ -131,6 +131,13 @@ try {
   assert.equal(page.headers.get("x-noskrap-context"), null);
   assert.equal((await fetch(`${base}/products`, { method: "HEAD", headers: browser })).status, 200,
     "Server Component page decisions must support HEAD requests");
+  const curl = { "user-agent": "curl/8", accept: "*/*" };
+  const productChallenge = await fetch(`${base}/products`, { headers: curl, redirect: "manual" });
+  assert.equal(productChallenge.status, 307);
+  assert.equal(new URL(productChallenge.headers.get("location")!, base).pathname, "/bot-check");
+  const api = await fetch(`${base}/api/public`, { method: "POST", headers: curl });
+  assert.equal(api.status, 200);
+  assert.equal((await api.json()).score, 30);
   const initial = await fetch(`${base}/api/check`, { headers: browser });
   assert.equal(initial.status, 200);
   assert.equal(initial.headers.get("x-noskrap-context"), null);

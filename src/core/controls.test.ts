@@ -89,6 +89,40 @@ test("automation patterns extend built-ins without mutable global regex state", 
   assert.equal(pattern.lastIndex, 4);
 });
 
+test("browser and API prefixes normalize, prefer longest matches, and reject equal conflicts", async () => {
+  const config = { secret, storage: new MemoryBotStorage(), protectedRoutes: ["/shop/"],
+    browserRoutes: ["/shop/admin/"], apiRoutes: ["/shop/admin/api/"] };
+  const curl = (path: string) => new Request(`https://example.test${path}`, { headers: { "user-agent": "curl/8" } });
+  assert.equal((await scoreRequest(curl("/shop/item"), config)).score, 45);
+  assert.equal((await scoreRequest(curl("/shop/admin/item"), config)).score, 75);
+  assert.equal((await scoreRequest(curl("/shop/admin/api/item"), config)).score, 30);
+  assert.equal((await scoreRequest(curl("/shop/administrator"), config)).score, 45);
+  assert.throws(() => validateConfig({ secret, apiRoutes: ["relative"] }));
+  assert.throws(() => validateConfig({ secret, browserRoutes: ["/same"], apiRoutes: ["/same/"] }));
+});
+
+test("browser automation reaches the challenge threshold without relying on cookies or Accept", async () => {
+  const config = { secret, storage: new MemoryBotStorage(), browserRoutes: ["/"],
+    thresholds: { observe: 30, challenge: 70, block: 95 }, automationUserAgents: [/TestClient/] };
+  const cookie = `noskrap_visitor=${await signVisitorToken({ id: "reader" }, secret)}`;
+  const headers = { cookie, "user-agent": "TestClient", accept: "application/json" };
+  const request = new Request("https://example.test/", { headers });
+  const result = await scoreRequest(request, config);
+  assert.equal(result.decision, "challenge");
+  assert.deepEqual(result.reasons, [{ ruleId: "browser.automationUa", score: 70 }]);
+  assert.equal((await scoreRequest(request, { ...config, verifyCrawler: () => true })).score, 30);
+  assert.equal((await scoreRequest(request, { ...config, rules: [{ id: "browser.automationUa", score: 10 }] })).score, 10);
+  const preflight = new Request(request.url, { method: "OPTIONS", headers: { ...headers, "access-control-request-method": "POST" } });
+  assert.equal((await scoreRequest(preflight, config)).score, 30);
+});
+
+test("API writes skip browser requirements and retain automation and custom signals", async () => {
+  const request = new Request("https://example.test/api/search", { method: "POST", headers: { "user-agent": "curl/8" } });
+  const result = await scoreRequest(request, { secret, browserRoutes: ["/"], apiRoutes: ["/api"],
+    signals: () => [{ ruleId: "custom.risk", score: 5 }] });
+  assert.deepEqual(result.reasons, [{ ruleId: "browser.automationUa", score: 30 }, { ruleId: "custom.risk", score: 5 }]);
+});
+
 test("verified crawlers skip browser header checks but keep rate and custom policy", async () => {
   const request = new Request("https://example.test/products", { headers: {
     accept: "text/html", "user-agent": "Mozilla/5.0 Chrome/120.0 Googlebot/2.1",

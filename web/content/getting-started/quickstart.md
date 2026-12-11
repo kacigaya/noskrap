@@ -14,7 +14,8 @@ export const config = {
 
 export const proxy = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
   onDecision: (result) => console.info("noskrap", result),
 });
 ```
@@ -27,7 +28,8 @@ import { createNoSkrapProxy } from "noskrap/next";
 
 export const middleware = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
 });
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml).*)"],
@@ -51,7 +53,7 @@ import { getNoSkrapDecision } from "noskrap/next";
 export async function POST(request: Request) {
   const result = await getNoSkrapDecision(request, {
     secret: process.env.NOSKRAP_SECRET!,
-    protectedRoutes: ["/api/search"],
+    apiRoutes: ["/api/search"],
   });
 
   return Response.json({
@@ -91,7 +93,8 @@ When scores look sane in logs, switch the proxy to enforce mode.
 export const proxy = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
   mode: "enforce",
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
   challengePath: "/bot-check",
   recoveryRoutes: ["/api/noskrap/telemetry", "/api/noskrap/challenge-pass"],
 });

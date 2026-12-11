@@ -137,6 +137,8 @@ interface NoSkrapConfig {
   secret: string | string[];
   mode?: "observe" | "enforce";
   protectedRoutes?: string[];
+  browserRoutes?: string[];
+  apiRoutes?: string[];
   challengePath?: string;
   challengeTtlSeconds?: number;
   storageTimeoutMs?: number;
@@ -253,6 +255,18 @@ interface TelemetryResult {
 ## Scoring
 
 Default bands are 0–29 allow, 30–59 observe, 60–84 challenge and 85–100 block.
+
+The [route policy](/docs/user-guide/next-proxy#protected-routes) changes these defaults.
+
+- `browserRoutes` uses the challenge threshold for `browser.automationUa` (60 by default).
+  This includes patterns in `automationUserAgents`. Verified crawlers and CORS
+  preflights keep the ordinary score of 30. Explicit rule scores and disabled
+  rules take precedence. Other signals can raise the total to a block.
+- `apiRoutes` skips the `headers.*` rules, cookie continuity, recent interaction,
+  page interaction and telemetry checks. Automation scoring, rate limits,
+  cookie churn, repeated observations and custom signals still apply.
+- `protectedRoutes` keeps the scores below. Both protected and browser routes
+  use the checks marked “protected” in the table.
 
 | Rule | Score | Signal |
 | --- | --- | --- |
