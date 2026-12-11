@@ -21,7 +21,7 @@ export interface BenchmarkGroup {
 
 export const BENCHMARK_RUN = {
   date: "2026-12-11",
-  noskrap: "0.7.0 plus PR #32",
+  noskrap: "0.8.0",
   webskrap: "4.2.0",
   chrome: "158",
   pagesPerRun: 15,

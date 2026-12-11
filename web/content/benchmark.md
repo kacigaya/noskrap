@@ -27,7 +27,7 @@ The run uses the escalation rules and challenge-pass limits from [#32](https://g
 
 | Item | Value |
 | --- | --- |
-| App | Next.js 16.4.6 store with `next start`, NoSkrap 0.7.0 plus #32 |
+| App | Next.js 16.4.6 store with `next start`, NoSkrap 0.8.0 |
 | Scraper | WebSkrap 4.2.0, Google Chrome 158, Chrome for Testing 158 |
 | Host | 4 vCPU ARM64, 23 GiB RAM, Linux, `http://localhost` |
 | Storage | `MemoryBotStorage` shared by the proxy and route handlers in one process |

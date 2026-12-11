@@ -308,7 +308,7 @@ rules: [
 ]
 ```
 
-## Behavior changes after 0.7.0
+## Migration to 0.8.0
 
 - `behavior.repeatedObserve` adds 30 points by default. Visitors that stayed at
   `observe` on every request can now reach `challenge`. Run in observe mode
