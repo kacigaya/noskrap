@@ -88,14 +88,41 @@ Children share the longest matching protected prefix for rate counters.
 
 ## Client IP
 
-IP rate limiting is disabled unless you supply a trusted resolver:
+IP rate limiting is disabled unless you supply a trusted resolver. Every
+IP-based rule (`rate.routeBurst`, `behavior.cookieChurn`,
+`behavior.repeatedObserve` and the challenge-pass IP limit) uses it.
+
+Do not read the first `x-forwarded-for` value. Next.js sets the header only
+when the client did not send one:
+
+```js
+// next/dist/server/base-server.js
+req.headers['x-forwarded-for'] ??= originalRequest?.socket?.remoteAddress
+```
+
+With `next start` and no proxy in front, a client can send any
+`x-forwarded-for` value and gets a fresh IP bucket for every request. Read a
+value that your own infrastructure sets.
+
+Behind Cloudflare, with the origin reachable only through Cloudflare:
 
 ```ts
 getClientIp: (request) => request.headers.get("cf-connecting-ip")
 ```
 
-Only read a header your deployment platform overwrites; never trust arbitrary
-forwarded headers from the public internet.
+Behind one reverse proxy that appends the peer address to `x-forwarded-for`,
+such as nginx with `$proxy_add_x_forwarded_for`, read the last hop. Values
+before it come from the client:
+
+```ts
+getClientIp: (request) =>
+  request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || null
+```
+
+With more trusted proxies in the chain, skip one more value from the end for
+each of them. On Vercel, `x-forwarded-for` is overwritten by the platform and
+`x-real-ip` holds the client address. Block direct access to the origin in
+every case, or a client can bypass the proxy and set the header itself.
 
 ## Recovery and outages
 

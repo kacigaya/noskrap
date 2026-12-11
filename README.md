@@ -58,6 +58,16 @@ fallback is for tests and development; Next.js proxy and route bundles can
 have separate stores even on a single server. See the API reference for Redis
 configuration and Edge-compatible adapters.
 
+Scores also escalate over time. `behavior.repeatedObserve` adds 30 points
+after more than 5 `observe` decisions per visitor, or 20 per trusted IP, in 10
+minutes. With `maxPageViewsWithoutInteraction`, `behavior.noTelemetry` adds
+20 points for visitors that never sent telemetry. Next.js link prefetches use
+separate rate counters with four times the limits. The challenge-pass handler
+allows 10 passes per visitor and 60 per trusted IP per hour by default
+(`challengePassLimits`). If you set `getClientIp`, read an address the client
+cannot set: Next.js keeps a client-sent `x-forwarded-for`. See the
+[API Reference](https://kacigaya.github.io/noskrap/docs/api-reference/).
+
 ## Documentation
 
 - [Quickstart](https://kacigaya.github.io/noskrap/docs/getting-started/quickstart/)
