@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const TITLE = "NoSkrap — TypeScript bot-risk framework";
+const TITLE = "NoSkrap: TypeScript bot-risk framework";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
