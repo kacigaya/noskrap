@@ -33,6 +33,8 @@ export interface NoSkrapConfig {
   secret: string | string[];
   mode?: "observe" | "enforce";
   protectedRoutes?: string[];
+  browserRoutes?: string[];
+  apiRoutes?: string[];
   challengePath?: string;
   challengeTtlSeconds?: number;
   storageTimeoutMs?: number;

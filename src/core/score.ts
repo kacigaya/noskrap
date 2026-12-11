@@ -1,6 +1,6 @@
 import { BotStorageError } from "./types.js";
 import type { BotDecision, BotReason, BotResult, NoSkrapConfig } from "./types.js";
-import { DEFAULT_THRESHOLDS, HEAVY_BURST_FACTOR, INTERACTION_TTL_MS, IP_BURST_LIMIT, NEW_VISITOR_LIMIT, PREFETCH_BURST_FACTOR, RATE_WINDOW_SECONDS, REPEATED_OBSERVE_IP_LIMIT, REPEATED_OBSERVE_LIMIT, REPEATED_OBSERVE_WINDOW_SECONDS, VISITOR_BURST_LIMIT, VISITOR_COOKIE, isCustomReason, validateConfig } from "./config.js";
+import { DEFAULT_THRESHOLDS, HEAVY_BURST_FACTOR, INTERACTION_TTL_MS, IP_BURST_LIMIT, NEW_VISITOR_LIMIT, PREFETCH_BURST_FACTOR, RATE_WINDOW_SECONDS, REPEATED_OBSERVE_IP_LIMIT, REPEATED_OBSERVE_LIMIT, REPEATED_OBSERVE_WINDOW_SECONDS, VISITOR_BURST_LIMIT, VISITOR_COOKIE, isCustomReason, matchRoute, validateConfig } from "./config.js";
 import { AUTOMATION_UA, claimedBrowser, hasVendorBrand, isHtmlNavigation, isPreflight, isPrefetch, isTrustworthyOrigin, isUnsafeMethod, sendsClientHints } from "./signals.js";
 import { verifyChallengePass, verifyVisitorCookie, visitorHeaders } from "./tokens.js";
 import { getDefaultStorage } from "./memory-storage.js";
@@ -29,11 +29,10 @@ export async function scoreRequest(
   };
 
   const url = new URL(request.url);
-  const protectedRoute = matchingProtectedRoute(
-    url.pathname,
-    config.protectedRoutes,
-  );
-  const isProtected = protectedRoute !== null;
+  const route = matchRoute(url.pathname, config);
+  const isApi = route?.policy === "apiRoutes";
+  const isProtected = route !== undefined && !isApi;
+  const preflight = isPreflight(request);
   const headers = request.headers;
   const userAgent = headers.get("user-agent") ?? "";
   const accept = headers.get("accept") ?? "";
@@ -49,18 +48,20 @@ export async function scoreRequest(
     } catch { /* DNS failure keeps the normal browser checks. */ }
   }
 
-  if (!verifiedCrawler && isHtmlNavigation(request) && (!userAgent || !accept || !acceptLanguage)) {
+  const checkBrowser = !isApi && !verifiedCrawler;
+  if (checkBrowser && isHtmlNavigation(request) && (!userAgent || !accept || !acceptLanguage)) {
     addReason("headers.missingBrowserHeaders", 25);
   }
 
   if (AUTOMATION_UA.test(userAgent) || config.automationUserAgents?.some(pattern =>
     new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, "")).test(userAgent))) {
-    addReason("browser.automationUa", 30);
+    const browserOnly = route?.policy === "browserRoutes" && !verifiedCrawler && !preflight;
+    addReason("browser.automationUa", browserOnly ? thresholds.challenge : 30);
   }
 
   // Browsers send these headers only to potentially trustworthy origins, so
   // plain HTTP deployments skip the checks instead of flagging every visitor.
-  if (!verifiedCrawler && isTrustworthyOrigin(url)) {
+  if (checkBrowser && isTrustworthyOrigin(url)) {
     const browser = claimedBrowser(userAgent);
     if (browser && !secFetchMode) {
       addReason("headers.missingFetchMetadata", 25);
@@ -74,7 +75,7 @@ export async function scoreRequest(
   }
 
   if (
-    !verifiedCrawler && clientPlatform &&
+    checkBrowser && clientPlatform &&
     /Android|iPhone|iPad/i.test(userAgent) !==
       /Android|iOS/i.test(clientPlatform)
   ) {
@@ -90,7 +91,6 @@ export async function scoreRequest(
   }
 
   // CORS preflights never carry cookies, so they say nothing about continuity.
-  const preflight = isPreflight(request);
   if (!tokenPayload && isProtected && !preflight) {
     addReason("behavior.noCookieContinuity", 15);
   }
@@ -108,7 +108,7 @@ export async function scoreRequest(
   const repeatEnabled = ruleScore(config, "behavior.repeatedObserve", 30) > 0;
   const ip = rateEnabled || countNewVisitor || repeatEnabled
     ? config.getClientIp?.(request)?.trim() : undefined;
-  const routeKey = protectedRoute ?? "*";
+  const routeKey = route?.prefix ?? "*";
   const prefetch = isPrefetch(request);
   const rateScope = prefetch ? "prefetch:" : "";
   const burstScale = prefetch ? PREFETCH_BURST_FACTOR : 1;
@@ -227,22 +227,6 @@ export function decisionForScore(
   if (score >= thresholds.challenge) return "challenge";
   if (score >= thresholds.observe) return "observe";
   return "allow";
-}
-
-function matchingProtectedRoute(
-  pathname: string,
-  protectedRoutes: string[] = [],
-): string | null {
-  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
-  let match: string | null = null;
-  for (const path of protectedRoutes) {
-    const route = path.replace(/\/+$/, "") || "/";
-    if (
-      (route === "/" || normalizedPath === route || normalizedPath.startsWith(`${route}/`)) &&
-      (match === null || route.length > match.length)
-    ) match = route;
-  }
-  return match;
 }
 
 function ruleScore(

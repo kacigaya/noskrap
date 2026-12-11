@@ -34,7 +34,8 @@ export const config = {
 
 export const proxy = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
 });
 ```
 
@@ -46,12 +47,18 @@ import { createNoSkrapProxy } from "noskrap/next";
 
 export const middleware = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
 });
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml).*)"],
 };
 ```
+
+On `browserRoutes`, a default curl request reaches the challenge threshold on
+its first visit. Set `mode: "enforce"` and configure `challengePath` to serve
+the challenge. On `apiRoutes`, clients can make requests without browser
+headers or interaction telemetry. Existing `protectedRoutes` keep their scores.
 
 Use a shared production storage implementation in every entrypoint. The memory
 fallback is for tests and development; Next.js proxy and route bundles can
