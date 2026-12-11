@@ -52,7 +52,7 @@ export default async function DocPage(props: DocPageProps) {
   const doc = await getDoc(slug);
   if (!doc) notFound();
   const href = slug.length ? `/docs/${slug.join("/")}` : "/docs";
-  const benchmarkAt = href === "/docs/benchmark" ? doc.html.indexOf('<h2 id="results-at-a-glance"') : -1;
+  const benchmarkAt = href === "/docs/benchmark" ? doc.html.indexOf('<h2 id="what-changed-since-070"') : -1;
   const sections = benchmarkAt > 0 ? [doc.html.slice(0, benchmarkAt), doc.html.slice(benchmarkAt)] : [doc.html];
 
   return (
