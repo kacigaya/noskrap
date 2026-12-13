@@ -8,7 +8,9 @@ const call = async (method, args, signal) => {
 export const config = {
   secret: process.env.NOSKRAP_TEST_SECRET,
   contextTtlMs: 60_000,
-  protectedRoutes: ["/api/", "/products"],
+  protectedRoutes: ["/api/"],
+  browserRoutes: ["/products"],
+  apiRoutes: ["/api/public"],
   storage: {
     getVisitor: (id, signal) => call("getVisitor", [id], signal),
     setVisitor: (id, state, ttl, signal) => call("setVisitor", [id, state, ttl], signal),

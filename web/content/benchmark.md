@@ -4,6 +4,9 @@ Humans got through every time. Headless scrapers got about a third of the pages,
 
 We scraped a NoSkrap-protected Next.js store with every WebSkrap mode, plain HTTP clients and a real Chrome driven by a person's input. Each bar shows the share of pages that a group of clients got. The code lives in the repository's `bench/` directory.
 
+This run used `protectedRoutes` in 0.8.0. It predates the separate
+[browser and API policies](/docs/user-guide/next-proxy#protected-routes).
+
 ## What changed since 0.7.0
 
 The run uses the escalation rules and challenge-pass limits from [#32](https://github.com/kacigaya/noskrap/pull/32). With built-in rules, compared with the 0.7.0 run from 2026-12-10:

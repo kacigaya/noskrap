@@ -246,6 +246,24 @@ test("proxy lets challenge decisions through without a challenge path", async ()
   assert.equal(response?.headers.get("location"), null);
 });
 
+test("API route challenges return JSON 403 and API rewrites retain the destination", async () => {
+  const proxy = createNoSkrapProxy({ secret: SECRET, mode: "enforce", apiRoutes: ["/api/"],
+    challengePath: "/challenge", thresholds: { observe: 10, challenge: 20, block: 95 }, storage: new MemoryBotStorage(),
+    rewrite: request => new URL(request.url).pathname === "/lookup" ? new URL("/api/search?q=x", request.url) : null });
+  const challenge = await proxy(new Request("https://example.test/api/search", {
+    headers: { accept: "text/html", "user-agent": "HeadlessChrome/120" },
+  }));
+  assert.equal(challenge.status, 403);
+  assert.match(challenge.headers.get("content-type") ?? "", /application\/json/);
+  const alias = await proxy(new Request("https://example.test/lookup", {
+    headers: { accept: "text/html", "user-agent": "curl/8" },
+  }));
+  assert.equal(alias.status, 403);
+  assert.equal((await alias.json()).challengeUrl, "https://example.test/challenge?next=%2Flookup");
+  const rewritten = await proxy(new Request("https://example.test/lookup"));
+  assert.equal(rewritten.headers.get("x-middleware-rewrite"), "https://example.test/api/search?q=x");
+});
+
 test("proxy replaces an invalid visitor cookie", async () => {
   const proxy = createNoSkrapProxy({
     secret: SECRET,

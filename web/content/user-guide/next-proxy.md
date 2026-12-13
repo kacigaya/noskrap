@@ -11,7 +11,8 @@ export const config = {
 
 export const proxy = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
 });
 ```
 
@@ -23,7 +24,8 @@ import { createNoSkrapProxy } from "noskrap/next";
 
 export const middleware = createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search", "/login", "/checkout"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
 });
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml).*)"],
@@ -42,7 +44,8 @@ Observe mode is the default. It scores traffic, returns `NextResponse.next()`, a
 ```ts
 createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
-  protectedRoutes: ["/api/search"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
   onDecision: (result) => console.info("noskrap", result),
 });
 ```
@@ -68,7 +71,8 @@ visitor cookie so continuity survives enforcement.
 createNoSkrapProxy({
   secret: process.env.NOSKRAP_SECRET!,
   mode: "enforce",
-  protectedRoutes: ["/api/search"],
+  browserRoutes: ["/login", "/checkout"],
+  apiRoutes: ["/api/search"],
   challengePath: "/bot-check",
   recoveryRoutes: ["/api/noskrap/telemetry", "/api/noskrap/challenge-pass"],
 });
@@ -76,15 +80,24 @@ createNoSkrapProxy({
 
 ## Protected routes
 
-A protected route matches the exact path or any child path.
+Choose the policy by path. The request's `Accept` header cannot switch policies.
 
-```ts
-protectedRoutes: ["/api/search"]
-```
+- Use `browserRoutes` for pages that require a browser. A first curl GET to
+  `/login` scores 60 for automation and 15 for a missing cookie. With the
+  enforce configuration above, the proxy redirects it to `/bot-check`.
+- Use `apiRoutes` for programmatic clients. A first curl POST to `/api/search`
+  scores 30 for automation. The proxy observes it. Repeated requests can
+  still trigger a challenge. API challenges return JSON with status 403,
+  even when the client requests HTML.
+- Keep `protectedRoutes` for the original scoring rules. A first curl GET
+  scores 45 with the default settings.
 
-This protects `/api/search` and `/api/search/suggestions`. Trailing slashes are
-ignored; `/` protects every path, while `/api/searching` stays separate.
-Children share the longest matching protected prefix for rate counters.
+Each prefix matches the exact path and its children. The longest prefix
+across all three lists selects the policy and rate counter. For example,
+`browserRoutes: ["/"]` and `apiRoutes: ["/api"]` put `/api/search` under API
+rules and `/apiary` under browser rules. NoSkrap ignores trailing slashes
+and rejects a prefix that appears in different lists. For rewrites, configure
+the destination path. Use the same lists in the proxy and route handlers.
 
 ## Client IP
 

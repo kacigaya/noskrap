@@ -33,10 +33,44 @@ export function firstSecret(secret: string | string[]): string {
   return Array.isArray(secret) ? secret[0] : secret;
 }
 
+const routeLists = ["protectedRoutes", "browserRoutes", "apiRoutes"] as const;
+type RouteList = typeof routeLists[number];
+
+function normalizeRoute(path: string): string {
+  return path.replace(/\/+$/, "") || "/";
+}
+
+export function matchRoute(pathname: string, config: NoSkrapConfig) {
+  const path = normalizeRoute(pathname);
+  let match: { prefix: string; policy: RouteList } | undefined;
+  for (const policy of routeLists) {
+    for (const route of config[policy] ?? []) {
+      const prefix = normalizeRoute(route);
+      if (match && prefix.length <= match.prefix.length) continue;
+      if (prefix === "/" || path === prefix || path.startsWith(`${prefix}/`)) {
+        match = { prefix, policy };
+      }
+    }
+  }
+  return match;
+}
+
 export function validateConfig(config: NoSkrapConfig): void {
   validateSecrets(config.secret);
-  if (config.protectedRoutes?.some(route => typeof route !== "string" || !route.startsWith("/") || route.startsWith("//") || /[?#\\]/.test(route))) {
-    throw new TypeError("protectedRoutes must contain absolute URL paths");
+  const routes = new Map<string, RouteList>();
+  for (const policy of routeLists) {
+    const paths = config[policy];
+    if (paths === undefined) continue;
+    if (!Array.isArray(paths)) throw new TypeError(`${policy} must be an array`);
+    for (const path of paths) {
+      if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || /[?#\\]/.test(path)) {
+        throw new TypeError(`${policy} must contain absolute URL paths`);
+      }
+      const prefix = normalizeRoute(path);
+      const previous = routes.get(prefix);
+      if (previous && previous !== policy) throw new TypeError(`${prefix} appears in both ${previous} and ${policy}`);
+      routes.set(prefix, policy);
+    }
   }
   validateDeadline(config.storageTimeoutMs, "storageTimeoutMs");
   validateDeadline(config.contextTtlMs, "contextTtlMs");

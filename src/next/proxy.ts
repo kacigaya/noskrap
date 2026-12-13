@@ -1,4 +1,5 @@
 import { validateConfig, scoreRequest } from "../core/index.js";
+import { matchRoute } from "../core/config.js";
 import { validateDeadline, withDeadline } from "../internal/deadline.js";
 import { CONTEXT_HEADER, readContext, signContext } from "./context.js";
 import type { NoSkrapProxyConfig } from "./types.js";
@@ -82,7 +83,7 @@ export function createNoSkrapProxy(config: NoSkrapProxyConfig) {
     ) {
       const redirectUrl = new URL(config.challengePath, request.url);
       redirectUrl.searchParams.set("next", safeReturnTarget(request.url));
-      if (!isNavigation(request)) {
+      if (!isNavigation(request) || matchRoute(destination?.pathname ?? pathname, config)?.policy === "apiRoutes") {
         return Response.json({
           error: "challenge required", challengeUrl: redirectUrl.href,
         }, { status: 403, headers: decision.headers });
